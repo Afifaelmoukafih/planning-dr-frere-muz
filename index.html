@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Planning Dr Frère Muz</title>
-<meta name="claude:search" content="Planning de contenus cliquable pour un créateur vidéo : trois rendez-vous par semaine (face caméra le mardi, live couple et famille le jeudi, podcast le dimanche). On choisit un jour, on voit toutes les idées de sujets, puis on ouvre le script complet avec l'accroche, le déroulé et l'appel à l'action. Fond vert nuit, gros boutons, pensé pour le téléphone.">
+<meta name="claude:search" content="Planning de contenus cliquable pour un créateur vidéo : trois rendez-vous par semaine (face caméra le mardi, live couple et famille le jeudi, podcast le dimanche). On choisit un jour, on voit toutes les idées de sujets, puis on ouvre le script complet avec l'accroche, le déroulé et l'appel à l'action. On peut modifier les sujets, en ajouter et choisir celui de la semaine. Fond vert nuit, gros boutons, pensé pour le téléphone.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -55,6 +55,14 @@ ol{margin:0;padding-left:22px}li{margin:4px 0}
 .btn.ok{background:var(--vert);color:var(--bg);border-color:var(--vert)}
 .autres{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
 .autres button{border-radius:999px;border:1px solid var(--line);background:none;padding:8px 14px;min-height:44px;color:var(--soft)}
+form.edit label{display:block;font-size:13px;font-weight:600;color:var(--soft);margin:14px 0 4px}
+form.edit input,form.edit textarea{width:100%;font:16px/1.45 Poppins,Arial,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+form.edit textarea{min-height:90px;resize:vertical}
+form.edit input:focus,form.edit textarea:focus{outline:2px solid var(--vert);border-color:var(--vert)}
+.petit{font-size:13px;color:var(--soft);margin-top:4px}
+.btn.danger{color:var(--rouge)}
+.ajout{border-style:dashed;color:var(--vert);font-weight:600;justify-content:center}
+.modif{font-size:12px;color:var(--soft);margin-left:6px}
 @media(max-width:560px){.jours{gap:8px}.jour{padding:12px 10px;min-height:130px}.jour .t{font-size:15px}.jour .s{font-size:13px}}
 @media(prefers-reduced-motion:no-preference){.jour,.sujet{transition:border-color .15s,background .15s}}
 </style>
@@ -62,7 +70,7 @@ ol{margin:0;padding-left:22px}li{margin:4px 0}
 <body>
 <main>
 <h1>Planning <b>Dr Frère Muz</b></h1>
-<p class="sous">Choisis un jour, puis un sujet : le script s'affiche.</p>
+<p class="sous">Choisis un jour, puis un sujet : le script s'affiche. Tu peux tout modifier.</p>
 <div class="sem"><button id="prev" aria-label="Semaine précédente">‹</button><span id="semTxt"></span><button id="next" aria-label="Semaine suivante">›</button></div>
 <div class="jours" id="jours"></div>
 <section id="vue"></section>
@@ -81,19 +89,26 @@ const JOURS = [
 ];
 const store = (() => { try { return JSON.parse(localStorage.getItem('muz-faits') || '{}'); } catch (e) { return {}; } })();
 const save = () => { try { localStorage.setItem('muz-faits', JSON.stringify(store)); } catch (e) {} };
+const lire = (k, def) => { try { return JSON.parse(localStorage.getItem(k) || def); } catch (e) { return JSON.parse(def); } };
+const ecrire = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const edits = lire('muz-edits', '{}');      // modifications des sujets existants
+const ajouts = lire('muz-ajouts', '{}');    // nouveaux sujets par catégorie
+const choixSem = lire('muz-prevus', '{}');  // sujet choisi pour une semaine
 const jour = d => d.getDate() === 1 ? '1er ' + MOIS[d.getMonth()] : d.getDate() + ' ' + MOIS[d.getMonth()];
 const ajout = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const auj = new Date(); auj.setHours(0, 0, 0, 0);
 let sem = Math.max(0, Math.floor((auj - DEBUT) / 864e5 / 7));
 let choix = null;
-const items = k => D.cats[k].items;
+const base = k => D.cats[k].items;
+const items = k => base(k).concat(ajouts[k] || []).map(x => edits[x.id] ? Object.assign({}, x, edits[x.id]) : x);
 const prevu = (k, s) => {
+  if (choixSem[s + k]) return choixSem[s + k];
   const i = 'FCP'.indexOf(k);
   if (s < D.prevus.length) return D.prevus[s][i];
   const l = items(k).filter(x => !(k === 'P' && x.id.startsWith('G')));
   return l[(s + 1) % l.length].id;
 };
-const trouve = id => Object.values(D.cats).flatMap(c => c.items).find(x => x.id === id);
+const trouve = id => Object.keys(D.cats).flatMap(items).find(x => x.id === id);
 const vue = document.getElementById('vue');
 
 function dessineJours() {
@@ -116,8 +131,9 @@ function dessineListe(k) {
     items(k).map(x => {
       const cls = ['sujet', x.id === p && j ? 'prevu' : '', store[x.id] ? 'fait' : ''].join(' ');
       const tag = store[x.id] ? 'Fait' : (x.id === p && j ? 'Prévu' : '');
-      return `<button class="${cls}" data-id="${esc(x.id)}" data-k="${k}"><span class="code">${esc(x.id)}</span><span>${esc(x.titre)}</span>${tag ? `<span class="tag">${tag}</span>` : ''}</button>`;
-    }).join('') + '</div>';
+      return `<button class="${cls}" data-id="${esc(x.id)}" data-k="${k}"><span class="code">${esc(x.id)}</span><span>${esc(x.titre)}${edits[x.id] ? '<span class="modif">(modifié)</span>' : ''}</span>${tag ? `<span class="tag">${tag}</span>` : ''}</button>`;
+    }).join('') + `<button class="sujet ajout" id="ajout" data-k="${k}">+ Ajouter un sujet</button></div>`;
+  document.getElementById('ajout').onclick = () => dessineEdition(null, k);
 }
 
 function dessineScript(id, k) {
@@ -130,13 +146,54 @@ function dessineScript(id, k) {
   <div class="lab">Appel à l'action</div><div class="cta">${esc(x.cta)}</div>
   ${x.note ? `<div class="note">${esc(x.note)}</div>` : ''}
   ${j ? `<div class="short"><b>Short à tirer :</b> ${esc(j.short)}</div>` : ''}
-  <div class="actions"><button class="btn" id="copie">Copier le script</button><button class="btn ${store[id] ? '' : 'ok'}" id="fait">${store[id] ? 'Remettre à faire' : "C'est tourné"}</button></div></div>`;
+  <div class="actions"><button class="btn" id="copie">Copier le script</button><button class="btn ${store[id] ? '' : 'ok'}" id="fait">${store[id] ? 'Remettre à faire' : "C'est tourné"}</button><button class="btn" id="modifier">Modifier</button>${j && prevu(k, sem) !== id ? '<button class="btn" id="choisir">Le faire cette semaine</button>' : ''}</div></div>`;
+  document.getElementById('modifier').onclick = () => dessineEdition(id, k);
+  const ch = document.getElementById('choisir');
+  if (ch) ch.onclick = () => { choixSem[sem + k] = id; ecrire('muz-prevus', choixSem); dessineJours(); dessineScript(id, k); };
   document.getElementById('retour').onclick = () => { dessineListe(k); vue.scrollIntoView({block: 'start'}); };
   document.getElementById('fait').onclick = () => { store[id] ? delete store[id] : (store[id] = 1); save(); dessineScript(id, k); };
   document.getElementById('copie').onclick = async e => {
     const txt = [x.titre, '', 'ACCROCHE', x.accroche, '', x.lab.toUpperCase(), ...x.deroule.map((l, i) => (i + 1) + '. ' + l), '', "APPEL À L'ACTION", x.cta, x.note ? '\n' + x.note : ''].join('\n');
     try { await navigator.clipboard.writeText(txt); e.target.textContent = 'Copié'; } catch (err) { e.target.textContent = 'Copie impossible ici'; }
   };
+  vue.scrollIntoView({block: 'start'});
+}
+
+function dessineEdition(id, k) {
+  const x = id ? trouve(id) : {titre: '', accroche: '', deroule: [], cta: '', note: '', lab: 'Déroulé'};
+  const estAjout = id && (ajouts[k] || []).some(y => y.id === id);
+  vue.innerHTML = `<button class="retour" id="retour">‹ Annuler</button>
+  <form class="edit script" id="form"><h2>${id ? 'Modifier le sujet' : 'Nouveau sujet'}</h2>
+  <label for="e-titre">Titre du sujet</label><input id="e-titre" required value="${esc(x.titre)}">
+  <label for="e-acc">Accroche (les premières secondes)</label><textarea id="e-acc">${esc(x.accroche)}</textarea>
+  <label for="e-der">Déroulé</label><textarea id="e-der" style="min-height:160px">${esc(x.deroule.join('\n'))}</textarea><div class="petit">Une étape par ligne.</div>
+  <label for="e-cta">Appel à l'action</label><textarea id="e-cta">${esc(x.cta)}</textarea>
+  <label for="e-note">Note (facultatif)</label><textarea id="e-note">${esc(x.note)}</textarea>
+  <div class="actions"><button class="btn ok" type="submit">Enregistrer</button>
+  ${id && edits[id] && !estAjout ? '<button class="btn" type="button" id="origine">Remettre le texte d’origine</button>' : ''}
+  ${estAjout ? '<button class="btn danger" type="button" id="suppr">Supprimer ce sujet</button>' : ''}</div>
+  <div class="petit">Les changements sont enregistrés sur cet appareil.</div></form>`;
+  const $ = i => document.getElementById(i);
+  $('retour').onclick = () => id ? dessineScript(id, k) : dessineListe(k);
+  $('form').onsubmit = ev => {
+    ev.preventDefault();
+    const v = {titre: $('e-titre').value.trim() || 'Sans titre', accroche: $('e-acc').value.trim(),
+      deroule: $('e-der').value.split('\n').map(l => l.trim()).filter(Boolean), cta: $('e-cta').value.trim(), note: $('e-note').value.trim()};
+    let nid = id;
+    if (!id) {
+      const l = ajouts[k] = ajouts[k] || [];
+      let n = 1; while (trouve(k + 'n' + n)) n++;
+      nid = k + 'n' + n;
+      l.push(Object.assign({id: nid, lab: k === 'P' ? 'Questions / déroulé' : 'Déroulé'}, v));
+      ecrire('muz-ajouts', ajouts);
+    } else if (estAjout) {
+      Object.assign(ajouts[k].find(y => y.id === id), v); ecrire('muz-ajouts', ajouts);
+    } else { edits[id] = v; ecrire('muz-edits', edits); }
+    dessineJours(); dessineScript(nid, k);
+  };
+  if ($('origine')) $('origine').onclick = () => { delete edits[id]; ecrire('muz-edits', edits); dessineJours(); dessineScript(id, k); };
+  if ($('suppr')) $('suppr').onclick = () => { ajouts[k] = ajouts[k].filter(y => y.id !== id); ecrire('muz-ajouts', ajouts);
+    Object.keys(choixSem).forEach(c => choixSem[c] === id && delete choixSem[c]); ecrire('muz-prevus', choixSem); dessineJours(); dessineListe(k); };
   vue.scrollIntoView({block: 'start'});
 }
 
